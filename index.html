@@ -126,9 +126,9 @@
 
     // 설정 제일중요!!!!!!!
     const cfg = {
-      modelFile: "./boiling.glb,  // 모델 변경시 여기!
-      imageFile: "./background.jpg", // 이미지 변경시 여기!
-      videoFile: "./boiling.mp4, // 영상 변경시 여기!!!
+      modelFile: "./boiling.glb",  // 모델 변경시 여기!
+      imageFile: "",               // 이미지 사용 시 "./파일명.jpg" 입력 (현재 저장소에 없어 비워둠)
+      videoFile: "./boiling.mp4",  // 영상 변경시 여기!!!
 
       modelSize: 5.0,       // 모델의 가장 긴 변을 이 길이(m)로 자동 맞춤 (마커 버전과 같은 방식)
       eyeHeight: 1.4,       // 폰을 든 높이(m) 사람의 시선값!!! 
@@ -406,28 +406,30 @@
       );
 
       // 이미지 패널
-      textureLoader.load(
-        cfg.imageFile,
-        (texture) => {
-          if (entry.disposed) { texture.dispose(); return; }
+      if (cfg.imageFile) {
+        textureLoader.load(
+          cfg.imageFile,
+          (texture) => {
+            if (entry.disposed) { texture.dispose(); return; }
 
-          texture.colorSpace = THREE.SRGBColorSpace;
-          const w = cfg.panelWidth;
-          const h = w * texture.image.height / texture.image.width;
+            texture.colorSpace = THREE.SRGBColorSpace;
+            const w = cfg.panelWidth;
+            const h = w * texture.image.height / texture.image.width;
 
-          const plane = new THREE.Mesh(
-            new THREE.PlaneGeometry(w, h),
-            new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
-          );
+            const plane = new THREE.Mesh(
+              new THREE.PlaneGeometry(w, h),
+              new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
+            );
 
-          entry.imagePlane = plane;
-          entry.imgH = h;
-          panels.add(plane);
-          layoutPanels(entry);
-        },
-        undefined,
-        () => { entry.fail.image = true; }
-      );
+            entry.imagePlane = plane;
+            entry.imgH = h;
+            panels.add(plane);
+            layoutPanels(entry);
+          },
+          undefined,
+          () => { entry.fail.image = true; }
+        );
+      }
     }
 
     function removeEntry(id) {
