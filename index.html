@@ -139,7 +139,7 @@
       white-space: nowrap;
     }
 
-    /* 카메라 재시작 버튼 */
+    /* 카메라 재시작 버튼 (오류 시 중앙 표출) */
     #startButton {
       display: none;
       position: fixed;
@@ -261,16 +261,16 @@
 
     // 설정 제일중요!!!!!!!
     const cfg = {
-      modelFile: "./boiling.glb",  // 모델 변경시 여기!
-      imageFile: "",               // 이미지 사용 시 "./파일명.jpg" 입력 (현재 저장소에 없어 비워둠)
-      videoFile: "./boiling.mp4",  // 영상 변경시 여기!!!
+      modelFile: "./AR_boiling.glb",  // 모델 변경시 여기! (없으면 자동으로 boiling.glb 시도)
+      imageFile: "",                  // 이미지 사용 시 "./파일명.jpg" 입력 (현재 저장소에 없어 비워둠)
+      videoFile: "./AR_boiling.mp4",  // 영상 변경시 여기!!!
 
-      modelSize: 1.6,       // 모델의 가장 긴 변 길이(m) - 가마솥과 장작이 땅에 맞게 1.6m로 축소
+      modelSize: 1.8,       // 모델의 가장 긴 변 길이(m)
       eyeHeight: 1.4,       // 폰을 든 높이(m) 사람의 시선값
-      lift: -1.25,          // 가마솥이 공중에 뜨지 않고 땅바닥에 닿도록 깊게 내림 (-0.25 -> -1.25)
+      lift: -0.55,          // 화면 아래로 사라지지 않으면서 바닥에 놓이는 최적 높이 (-0.25와 -1.15의 중간)
 
-      panelWidth: 2.0,      // 영상 가로 길이(m) - 가마솥 비례에 맞게 조정
-      panelGap: 0.12,       // 가마솥 바로 위에 밀착하여 배치 (0.25 -> 0.12)
+      panelWidth: 2.1,      // 영상 가로 길이(m)
+      panelGap: 0.12,       // 아래 오브젝트와 위 영상 사이 세로 간격(m)
       panelOffset: 0,       // 0이면 오브젝트 정중앙 위에 영상 배치
 
       loadRadius: 30,       // 이 거리(m) 안이면 glb/이미지 불러오기
@@ -403,7 +403,7 @@
       videoState.video = video;
 
       video.addEventListener("loadedmetadata", () => {
-        if (videoState.video !== video) return;           
+        if (videoState.video !== video) return;
         if (!video.videoWidth || !video.videoHeight) {
           entry.fail.video = true;
           clearVideo();
@@ -472,7 +472,7 @@
     }
 
 
-    // 오브젝트 위에 영상이 겹치지 않고 밀착되도록 배치
+    // 오브젝트 위에 영상(및 이미지)이 겹치지 않도록 세로로 배치
     function layoutPanels(e) {
       const baseTop = e.hasModel ? e.modelTopY : (e.o.lift + e.o.modelSize * 0.7);
       const x = e.hasModel ? cfg.panelOffset : 0;
@@ -486,13 +486,56 @@
       }
     }
 
+    function mountModel(entry, o, gltf) {
+      if (entry.disposed) { disposeObject(gltf.scene); return; }
+
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+
+      const box = new THREE.Box3();
+      model.traverse((child) => {
+        if (child.isMesh) {
+          box.expandByObject(child);
+        }
+      });
+      if (box.isEmpty()) {
+        box.setFromObject(model);
+      }
+
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const maxDimension = Math.max(size.x, size.y, size.z);
+      if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
+        entry.fail.model = true;
+        renderStatus();
+        return;
+      }
+
+      const scale = o.modelSize / maxDimension;
+      model.position.set(-center.x, -box.min.y, -center.z);
+
+      const fit = new THREE.Group();
+      fit.scale.setScalar(scale);
+      fit.position.y = o.lift;
+      fit.add(model);
+      entry.content.add(fit);
+
+      entry.hasModel = true;
+      entry.modelTopY = o.lift + (size.y * scale);
+      layoutPanels(entry);
+      renderStatus();
+    }
+
     function addEntry(o) {
-      const root = new THREE.Group();      
-      const content = new THREE.Group();   
+      const root = new THREE.Group();
+      const content = new THREE.Group();
       content.position.y = -cfg.eyeHeight;
       root.add(content);
 
-      const panels = new THREE.Group();   
+      const panels = new THREE.Group();
       content.add(panels);
 
       const entry = {
@@ -509,40 +552,24 @@
       locar.add(root, o.lng, o.lat, 0);
       active.set(o.id, entry);
 
-      // 3D 모델 (땅바닥에 밀착 배치)
+      // 3D 모델 로드 (AR_boiling.glb 실패 시 boiling.glb 자동 대체 시도)
       gltfLoader.load(
         cfg.modelFile,
-        (gltf) => {
-          if (entry.disposed) { disposeObject(gltf.scene); return; }
-
-          const model = gltf.scene;
-          const box = new THREE.Box3().setFromObject(model);
-          const size = new THREE.Vector3();
-          const center = new THREE.Vector3();
-          box.getSize(size);
-          box.getCenter(center);
-
-          const maxDimension = Math.max(size.x, size.y, size.z);
-          if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
-            entry.fail.model = true;
-            return;
-          }
-
-          const scale = o.modelSize / maxDimension;
-          model.position.set(-center.x, -box.min.y, -center.z);
-
-          const fit = new THREE.Group();
-          fit.scale.setScalar(scale);
-          fit.position.y = o.lift;
-          fit.add(model);
-          content.add(fit);
-
-          entry.hasModel = true;
-          entry.modelTopY = o.lift + (size.y * scale);
-          layoutPanels(entry);
-        },
+        (gltf) => mountModel(entry, o, gltf),
         undefined,
-        () => { entry.fail.model = true; }
+        () => {
+          if (cfg.modelFile !== "./boiling.glb") {
+            gltfLoader.load(
+              "./boiling.glb",
+              (gltf) => mountModel(entry, o, gltf),
+              undefined,
+              () => { entry.fail.model = true; renderStatus(); }
+            );
+          } else {
+            entry.fail.model = true;
+            renderStatus();
+          }
+        }
       );
 
       // 이미지 패널
@@ -567,7 +594,7 @@
             layoutPanels(entry);
           },
           undefined,
-          () => { entry.fail.image = true; }
+          () => { entry.fail.image = true; renderStatus(); }
         );
       }
     }
