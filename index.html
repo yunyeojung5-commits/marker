@@ -3,31 +3,25 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <title>Witch's Trick — 공원 AR</title>
+  <title>Witch's Trick — 마커 AR</title>
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@700;900&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.181.0/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.181.0/examples/jsm/",
-      "locar": "https://unpkg.com/locar@0.2.12/dist/locar.es.js"
-    }
-  }
-  </script>
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/c-frame/aframe-extras@7.2.0/dist/aframe-extras.min.js"></script>
 
   <style>
     :root {
-      --bg-obsidian: rgba(10, 10, 16, 0.76);
-      --bg-violet: rgba(34, 24, 58, 0.72);
+      --bg-obsidian: rgba(10, 10, 16, 0.78);
+      --bg-violet: rgba(34, 24, 58, 0.75);
       --accent-cyan: #6edbff;
       --accent-violet: #9d8cff;
       --rim-light: rgba(182, 168, 255, 0.34);
       --text-main: #f4f7ff;
-      --text-sub: rgba(214, 224, 245, 0.72);
+      --text-sub: rgba(214, 224, 245, 0.74);
     }
 
     * {
@@ -35,12 +29,16 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    body {
+    html, body {
       margin: 0;
-      background: #06060a;
+      padding: 0;
+      width: 100%;
+      height: 100%;
       overflow: hidden;
+      background: #06060a;
       font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
       color: var(--text-main);
+      touch-action: none;
     }
 
     /* 포스터의 어두운 물약 프레임 느낌을 주는 화면 가장자리 비네팅 */
@@ -58,7 +56,17 @@
       box-shadow: inset 0 0 42px rgba(110, 219, 255, 0.12);
     }
 
-    /* 상단 타이틀 & GPS 상태 HUD */
+    /* 화면 전체로 보글보글 퍼지는 물약 기포 캔버스 */
+    #bubble-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1600;
+      pointer-events: none;
+    }
+
+    /* 상단 타이틀 & 마커 상태 HUD */
     #top-hud {
       position: fixed;
       top: max(16px, env(safe-area-inset-top));
@@ -120,10 +128,16 @@
       width: 7px;
       height: 7px;
       border-radius: 50%;
-      background: var(--accent-cyan);
-      box-shadow: 0 0 10px var(--accent-cyan);
+      background: var(--accent-violet);
+      box-shadow: 0 0 10px var(--accent-violet);
       flex-shrink: 0;
       animation: pulseGlow 2s infinite ease-in-out;
+      transition: background 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    #status-pill.is-tracking #status-dot {
+      background: var(--accent-cyan);
+      box-shadow: 0 0 12px var(--accent-cyan);
     }
 
     @keyframes pulseGlow {
@@ -139,47 +153,30 @@
       white-space: nowrap;
     }
 
-    /* 카메라 재시작 버튼 (오류 시 중앙 표출) */
-    #startButton {
-      display: none;
+    /* 하단 컨트롤 영역 (이중 테두리 없는 깔끔한 단일 캡슐 버튼 구성) */
+    #hud-controls {
       position: fixed;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      z-index: 2100;
-      padding: 15px 30px;
-      border: 1px solid rgba(110, 219, 255, 0.65);
-      border-radius: 999px;
-      background: linear-gradient(135deg, rgba(22, 18, 42, 0.92), rgba(14, 34, 48, 0.92));
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      color: var(--accent-cyan);
-      font-family: 'Noto Sans KR', sans-serif;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      box-shadow:
-        0 12px 32px rgba(0, 0, 0, 0.75),
-        0 0 24px rgba(110, 219, 255, 0.28),
-        inset 0 1px 1px rgba(255, 255, 255, 0.2);
-      cursor: pointer;
-    }
-
-    /* 하단 버튼 배치 영역 (단일 캡슐 디자인) */
-    #controls {
-      position: fixed;
-      bottom: max(24px, env(safe-area-inset-bottom));
+      bottom: max(20px, env(safe-area-inset-bottom));
       left: 50%;
       transform: translateX(-50%);
       z-index: 2000;
+      width: min(94vw, 440px);
       display: flex;
+      flex-direction: column;
       align-items: center;
-      justify-content: center;
       gap: 10px;
     }
 
-    #controls button {
-      padding: 11px 22px;
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .ar-btn {
+      padding: 9px 14px;
       border: 1px solid var(--rim-light);
       border-radius: 999px;
       background: linear-gradient(145deg, var(--bg-obsidian), var(--bg-violet));
@@ -187,44 +184,774 @@
       -webkit-backdrop-filter: blur(14px);
       color: var(--text-main);
       font-family: 'Noto Sans KR', sans-serif;
-      font-size: 13px;
+      font-size: 12px;
       font-weight: 600;
       letter-spacing: -0.01em;
       white-space: nowrap;
       touch-action: manipulation;
       cursor: pointer;
       box-shadow:
-        0 8px 24px rgba(0, 0, 0, 0.55),
-        inset 0 1px 1px rgba(255, 255, 255, 0.16);
-      transition: transform 0.15s ease, box-shadow 0.2s ease, background 0.2s ease;
+        0 6px 18px rgba(0, 0, 0, 0.5),
+        inset 0 1px 1px rgba(255, 255, 255, 0.14);
+      transition: transform 0.15s ease, background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
     }
 
-    #controls button:active {
+    .ar-btn:active {
       transform: scale(0.95);
     }
 
-    #controls #soundButton {
-      display: none;
-      border-color: rgba(110, 219, 255, 0.52);
-      color: var(--accent-cyan);
-    }
-
-    #controls #soundButton.is-on {
+    .ar-btn.active {
       background: var(--accent-cyan);
       border-color: var(--accent-cyan);
       color: #090b12;
-      box-shadow: 0 0 18px rgba(110, 219, 255, 0.55);
+      font-weight: 700;
+      box-shadow: 0 0 16px rgba(110, 219, 255, 0.52);
     }
 
-    #controls #reset {
+    #resetBtn {
       color: var(--text-sub);
     }
+
+    .seek-row {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: linear-gradient(145deg, var(--bg-obsidian), var(--bg-violet));
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--rim-light);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-sub);
+    }
+
+    #seekSlider {
+      flex: 1;
+      accent-color: var(--accent-cyan);
+      touch-action: auto;
+      cursor: pointer;
+    }
   </style>
+
+  <script>
+    window.AR_TARGET_MODE = 'model'; // 'model' | 'video'
+    window.IS_MARKER_VISIBLE = false;
+
+    // 1. 절차적 파티클 텍스처 생성 (불꽃 / 연기)
+    function createRadialTexture(stops) {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+      stops.forEach(([offset, color]) => grad.addColorStop(offset, color));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    let sharedFireTex = null;
+    let sharedSmokeTex = null;
+    let sharedBubbleGeo = null;
+
+    function ensureSharedAssets() {
+      if (!sharedFireTex) {
+        sharedFireTex = createRadialTexture([
+          [0.0, 'rgba(255, 252, 210, 1.0)'],
+          [0.25, 'rgba(255, 175, 45, 0.92)'],
+          [0.6, 'rgba(255, 72, 15, 0.45)'],
+          [1.0, 'rgba(180, 20, 0, 0.0)']
+        ]);
+      }
+      if (!sharedSmokeTex) {
+        sharedSmokeTex = createRadialTexture([
+          [0.0, 'rgba(210, 238, 255, 0.42)'],
+          [0.45, 'rgba(165, 155, 225, 0.22)'],
+          [0.78, 'rgba(110, 105, 165, 0.08)'],
+          [1.0, 'rgba(60, 60, 100, 0.0)']
+        ]);
+      }
+      if (!sharedBubbleGeo) {
+        sharedBubbleGeo = new THREE.SphereGeometry(1, 14, 14);
+      }
+    }
+
+    // 2. 모델 로컬 공간 자동 정렬 + 재질 보정 + 자동 대체 로드
+    AFRAME.registerComponent('auto-fit-model', {
+      schema: {
+        targetSize: { type: 'number', default: 0.65 },
+        fallbackSrc: { type: 'string', default: './boiling.glb' }
+      },
+      init: function () {
+        let triedFallback = false;
+
+        const applyFit = (root) => {
+          if (!root) return;
+
+          const originalParent = root.parent;
+          if (!originalParent) return;
+
+          const tempParent = new THREE.Group();
+          root.position.set(0, 0, 0);
+          root.rotation.set(0, 0, 0);
+          root.scale.set(1, 1, 1);
+          tempParent.add(root);
+          tempParent.updateMatrixWorld(true);
+
+          const fullBox = new THREE.Box3();
+          let largestMeshBox = null;
+          let largestMeshDim = 0;
+          let meshCount = 0;
+
+          root.traverse((node) => {
+            if (node.isMesh) {
+              meshCount++;
+              const mBox = new THREE.Box3().setFromObject(node);
+              if (!mBox.isEmpty()) {
+                fullBox.union(mBox);
+                const mSize = new THREE.Vector3();
+                mBox.getSize(mSize);
+                const mMax = Math.max(mSize.x, mSize.y, mSize.z);
+                if (mMax > largestMeshDim) {
+                  largestMeshDim = mMax;
+                  largestMeshBox = mBox;
+                }
+              }
+
+              if (node.material) {
+                const mats = Array.isArray(node.material) ? node.material : [node.material];
+                mats.forEach((mat) => {
+                  mat.side = THREE.DoubleSide;
+                  if (typeof mat.metalness === 'number' && mat.metalness > 0.3) {
+                    mat.metalness = 0.2;
+                  }
+                  if (mat.color && mat.color.r < 0.12 && mat.color.g < 0.12 && mat.color.b < 0.12) {
+                    mat.color.setHex(0x2d2d36);
+                  }
+                  mat.needsUpdate = true;
+                });
+              }
+            }
+          });
+
+          if (meshCount === 0 || fullBox.isEmpty()) {
+            originalParent.add(root);
+            return;
+          }
+
+          const fullSize = new THREE.Vector3();
+          fullBox.getSize(fullSize);
+          const fullMaxDim = Math.max(fullSize.x, fullSize.y, fullSize.z);
+          const useBox = (largestMeshBox && fullMaxDim > largestMeshDim * 4) ? largestMeshBox : fullBox;
+
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          useBox.getSize(size);
+          useBox.getCenter(center);
+
+          const maxDim = Math.max(size.x, size.y, size.z);
+          let scaledW = this.data.targetSize;
+          let scaledH = this.data.targetSize;
+          let scaledD = this.data.targetSize;
+
+          if (maxDim > 0 && isFinite(maxDim)) {
+            const scaleFactor = this.data.targetSize / maxDim;
+            root.scale.setScalar(scaleFactor);
+            // 바닥 기준(y = 0)에 정확히 세우고 X, Z 중앙 정렬
+            root.position.set(
+              -center.x * scaleFactor,
+              -useBox.min.y * scaleFactor,
+              -center.z * scaleFactor
+            );
+            scaledW = size.x * scaleFactor;
+            scaledH = size.y * scaleFactor;
+            scaledD = size.z * scaleFactor;
+          }
+
+          originalParent.add(root);
+          this.el.emit('model-fitted', {
+            width: scaledW,
+            height: scaledH,
+            depth: scaledD,
+            root: root
+          });
+        };
+
+        this.el.addEventListener('model-loaded', (e) => {
+          applyFit(e.detail.model || this.el.getObject3D('mesh'));
+        });
+
+        this.el.addEventListener('model-error', () => {
+          if (!triedFallback && this.data.fallbackSrc) {
+            triedFallback = true;
+            this.el.setAttribute('gltf-model', this.data.fallbackSrc);
+          }
+        });
+      }
+    });
+
+    // 3. 가마솥 보글보글 진동 · 불꽃 · 연기 · 3D 물약 기포 컴포넌트
+    AFRAME.registerComponent('cauldron-fx', {
+      init: function () {
+        ensureSharedAssets();
+        this.fxGroup = new THREE.Group();
+        this.el.object3D.add(this.fxGroup);
+
+        this.ready = false;
+        this.potRoot = null;
+        this.fireLight = null;
+        this.fireParticles = [];
+        this.smokeParticles = [];
+        this.potionBubbles = [];
+        this.modelH = 0.65;
+        this.fireBaseY = 0.06;
+        this.mouthY = 0.58;
+
+        this.el.addEventListener('model-fitted', (e) => {
+          this.buildFX(e.detail.width, e.detail.height, e.detail.depth, e.detail.root);
+        });
+      },
+
+      buildFX: function (modelW, modelH, modelD, potRoot) {
+        while (this.fxGroup.children.length > 0) {
+          this.fxGroup.remove(this.fxGroup.children[0]);
+        }
+        this.fireParticles = [];
+        this.smokeParticles = [];
+        this.potionBubbles = [];
+
+        this.potRoot = potRoot;
+        this.modelH = modelH;
+        const baseRadius = Math.max(modelW, modelD) * 0.34;
+        const mouthRadius = Math.max(modelW, modelD) * 0.26;
+        this.fireBaseY = modelH * 0.08;
+        this.mouthY = modelH * 0.9;
+
+        // 가마솥 바닥 일렁이는 주황빛 불빛
+        this.fireLight = new THREE.PointLight(0xff6b1a, 2.6, 3.5, 1.5);
+        this.fireLight.position.set(0, modelH * 0.22, 0);
+        this.fxGroup.add(this.fireLight);
+
+        // 가마솥 밑 활활 타오르는 불꽃 파티클
+        const FIRE_COUNT = 40;
+        for (let i = 0; i < FIRE_COUNT; i++) {
+          const mat = new THREE.SpriteMaterial({
+            map: sharedFireTex,
+            color: 0xffaa33,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+            opacity: 0.9
+          });
+          const sprite = new THREE.Sprite(mat);
+          this.fxGroup.add(sprite);
+
+          this.fireParticles.push({
+            sprite,
+            mat,
+            age: Math.random(),
+            life: 0.45 + Math.random() * 0.4,
+            angle: Math.random() * Math.PI * 2,
+            radius: (0.2 + Math.random() * 0.85) * baseRadius,
+            baseScale: (0.12 + Math.random() * 0.12) * (modelH / 0.65),
+            wobble: Math.random() * Math.PI * 2
+          });
+        }
+
+        // 가마솥 위 피어오르는 마법 연기
+        const SMOKE_COUNT = 22;
+        for (let i = 0; i < SMOKE_COUNT; i++) {
+          const mat = new THREE.SpriteMaterial({
+            map: sharedSmokeTex,
+            color: 0xd8eeff,
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.25
+          });
+          const sprite = new THREE.Sprite(mat);
+          this.fxGroup.add(sprite);
+
+          this.smokeParticles.push({
+            sprite,
+            mat,
+            age: Math.random(),
+            life: 1.8 + Math.random() * 1.4,
+            angle: Math.random() * Math.PI * 2,
+            radius: Math.random() * mouthRadius * 0.85,
+            driftX: (Math.random() - 0.5) * 0.12,
+            driftZ: (Math.random() - 0.5) * 0.12,
+            startScale: (0.14 + Math.random() * 0.1) * (modelH / 0.65),
+            rotSpeed: (Math.random() - 0.5) * 1.2
+          });
+        }
+
+        // 가마솥에서 보글보글 솟구치는 3D 물약 기포
+        const BUBBLE_COUNT = 34;
+        for (let i = 0; i < BUBBLE_COUNT; i++) {
+          const isViolet = Math.random() < 0.26;
+          const mat = new THREE.MeshStandardMaterial({
+            color: isViolet ? 0xb49cff : 0x6edbff,
+            emissive: isViolet ? 0x5b3fd6 : 0x1ea8e8,
+            emissiveIntensity: 0.8,
+            roughness: 0.12,
+            metalness: 0.05,
+            transparent: true,
+            opacity: 0.8
+          });
+          const mesh = new THREE.Mesh(sharedBubbleGeo, mat);
+          this.fxGroup.add(mesh);
+
+          this.potionBubbles.push({
+            mesh,
+            mat,
+            age: Math.random(),
+            life: 1.3 + Math.random() * 1.2,
+            angle: Math.random() * Math.PI * 2,
+            startR: Math.random() * mouthRadius * 0.9,
+            spreadOut: (0.28 + Math.random() * 0.65) * (modelH / 0.65),
+            maxSize: (0.016 + Math.random() * 0.028) * (modelH / 0.65),
+            wobblePhase: Math.random() * Math.PI * 2
+          });
+        }
+
+        this.ready = true;
+      },
+
+      tick: function (time, timeDelta) {
+        if (!this.ready) return;
+        const dt = Math.min((timeDelta || 16) * 0.001, 0.05);
+        const elapsed = time * 0.001;
+
+        // 가마솥 보글보글 미세 진동
+        if (this.potRoot) {
+          this.potRoot.rotation.z = Math.sin(elapsed * 12) * 0.014;
+          this.potRoot.rotation.x = Math.cos(elapsed * 14) * 0.011;
+        }
+
+        // 불빛 일렁임
+        if (this.fireLight) {
+          this.fireLight.intensity = 2.4 + Math.sin(elapsed * 22) * 0.55 + Math.cos(elapsed * 37) * 0.4;
+        }
+
+        // 불꽃 업데이트
+        for (let i = 0; i < this.fireParticles.length; i++) {
+          const p = this.fireParticles[i];
+          p.age += dt / p.life;
+          if (p.age >= 1) {
+            p.age %= 1;
+            p.angle = Math.random() * Math.PI * 2;
+          }
+          const t = p.age;
+          const curR = p.radius * (1 - t * 0.35);
+          const y = this.fireBaseY + t * (this.modelH * 0.48);
+          const x = Math.cos(p.angle + elapsed * 1.5) * curR + Math.sin(elapsed * 10 + p.wobble) * 0.012;
+          const z = Math.sin(p.angle + elapsed * 1.5) * curR + Math.cos(elapsed * 9 + p.wobble) * 0.012;
+
+          p.sprite.position.set(x, y, z);
+          const scale = p.baseScale * (1 - t * 0.65) * (0.85 + Math.sin(elapsed * 18 + p.wobble) * 0.15);
+          p.sprite.scale.set(scale, scale * 1.35, 1);
+
+          if (t < 0.35) {
+            p.mat.color.setHex(0xffe07d);
+          } else if (t < 0.7) {
+            p.mat.color.setHex(0xff771c);
+          } else {
+            p.mat.color.setHex(0xd92b04);
+          }
+          p.mat.opacity = Math.sin(t * Math.PI) * 0.92;
+        }
+
+        // 연기 업데이트
+        for (let i = 0; i < this.smokeParticles.length; i++) {
+          const s = this.smokeParticles[i];
+          s.age += dt / s.life;
+          if (s.age >= 1) {
+            s.age %= 1;
+            s.angle = Math.random() * Math.PI * 2;
+          }
+          const t = s.age;
+          const y = this.mouthY + t * (this.modelH * 1.15);
+          const expand = s.radius + t * (this.modelH * 0.42);
+          const x = Math.cos(s.angle) * expand + s.driftX * t;
+          const z = Math.sin(s.angle) * expand + s.driftZ * t;
+
+          s.sprite.position.set(x, y, z);
+          const sc = s.startScale * (0.7 + t * 2.1);
+          s.sprite.scale.set(sc, sc, 1);
+          s.mat.rotation += s.rotSpeed * dt;
+          s.mat.opacity = Math.sin(t * Math.PI) * 0.32;
+        }
+
+        // 3D 물약 기포 업데이트
+        for (let i = 0; i < this.potionBubbles.length; i++) {
+          const b = this.potionBubbles[i];
+          b.age += dt / b.life;
+          if (b.age >= 1) {
+            b.age %= 1;
+            b.angle = Math.random() * Math.PI * 2;
+          }
+          const t = b.age;
+          const y = this.mouthY - 0.02 + t * (this.modelH * 1.45);
+          const r = b.startR + Math.pow(t, 1.3) * b.spreadOut;
+          const wobble = Math.sin(elapsed * 5 + b.wobblePhase) * 0.035;
+          const x = Math.cos(b.angle) * r + wobble;
+          const z = Math.sin(b.angle) * r - wobble;
+
+          b.mesh.position.set(x, y, z);
+          const popScale = t < 0.85 ? (0.35 + (t / 0.85) * 0.85) : (1.2 * (1 - (t - 0.85) / 0.15));
+          const sc = Math.max(0.0005, b.maxSize * popScale);
+          b.mesh.scale.setScalar(sc);
+          b.mat.opacity = t < 0.85 ? 0.84 : (0.84 * (1 - (t - 0.85) / 0.15));
+        }
+      }
+    });
+
+    // 4. 모델 / 영상 독립 터치 제스처
+    AFRAME.registerComponent('independent-gesture', {
+      schema: {
+        targetType: { type: 'string', default: 'model' },
+        minScale: { type: 'number', default: 0.25 },
+        maxScale: { type: 'number', default: 3.5 },
+        rotSpeed: { type: 'number', default: 0.5 },
+        moveSpeed: { type: 'number', default: 0.0022 }
+      },
+      init: function () {
+        this.isDragging = false;
+        this.isPinching = false;
+        this.prevX = 0;
+        this.prevY = 0;
+        this.prevMidX = 0;
+        this.prevMidY = 0;
+        this.startDist = 0;
+        this.startScale = this.el.object3D.scale.clone();
+
+        const canvas = this.el.sceneEl.canvas;
+        if (!canvas) {
+          this.el.sceneEl.addEventListener('renderstart', () => this.bindEvents(this.el.sceneEl.canvas));
+        } else {
+          this.bindEvents(canvas);
+        }
+      },
+      isActiveTarget: function () {
+        return window.AR_TARGET_MODE === this.data.targetType;
+      },
+      getDist: function (t1, t2) {
+        return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+      },
+      bindEvents: function (canvas) {
+        canvas.addEventListener('touchstart', (e) => {
+          if (!this.isActiveTarget()) return;
+
+          if (e.touches.length === 1) {
+            this.isDragging = true;
+            this.isPinching = false;
+            this.prevX = e.touches[0].clientX;
+            this.prevY = e.touches[0].clientY;
+          } else if (e.touches.length === 2) {
+            this.isDragging = false;
+            this.isPinching = true;
+            this.startDist = this.getDist(e.touches[0], e.touches[1]);
+            this.startScale = this.el.object3D.scale.clone();
+            this.prevMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            this.prevMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          }
+        }, { passive: false });
+
+        canvas.addEventListener('touchmove', (e) => {
+          if (!this.isActiveTarget()) return;
+
+          if (e.touches.length === 1 && this.isDragging) {
+            e.preventDefault();
+            const dx = e.touches[0].clientX - this.prevX;
+            const dy = e.touches[0].clientY - this.prevY;
+            this.el.object3D.rotation.y += dx * this.data.rotSpeed * 0.01;
+            this.el.object3D.rotation.x += dy * this.data.rotSpeed * 0.01;
+            this.prevX = e.touches[0].clientX;
+            this.prevY = e.touches[0].clientY;
+          } else if (e.touches.length === 2 && this.isPinching) {
+            e.preventDefault();
+            const dist = this.getDist(e.touches[0], e.touches[1]);
+            if (this.startDist > 0) {
+              const factor = dist / this.startDist;
+              const nextS = Math.min(
+                this.data.maxScale,
+                Math.max(this.data.minScale, this.startScale.x * factor)
+              );
+              this.el.object3D.scale.set(nextS, nextS, nextS);
+            }
+            const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            this.el.object3D.position.x += (midX - this.prevMidX) * this.data.moveSpeed;
+            this.el.object3D.position.y -= (midY - this.prevMidY) * this.data.moveSpeed;
+            this.prevMidX = midX;
+            this.prevMidY = midY;
+          }
+        }, { passive: false });
+
+        canvas.addEventListener('touchend', (e) => {
+          if (e.touches.length === 0) {
+            this.isDragging = false;
+            this.isPinching = false;
+          } else if (e.touches.length === 1 && this.isActiveTarget()) {
+            this.isPinching = false;
+            this.isDragging = true;
+            this.prevX = e.touches[0].clientX;
+            this.prevY = e.touches[0].clientY;
+          }
+        });
+      }
+    });
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return '0:00';
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, '0')}`;
+    }
+
+    // 5. UI 이벤트 및 화면 전체 2D 물약 기포 루프 초기화
+    window.addEventListener('DOMContentLoaded', () => {
+      const video = document.getElementById('arVideo');
+      const playBtn = document.getElementById('playToggleBtn');
+      const muteBtn = document.getElementById('muteToggleBtn');
+      const modeModelBtn = document.getElementById('modeModelBtn');
+      const modeVideoBtn = document.getElementById('modeVideoBtn');
+      const resetBtn = document.getElementById('resetBtn');
+      const seekSlider = document.getElementById('seekSlider');
+      const currentTimeEl = document.getElementById('currentTime');
+      const durationTimeEl = document.getElementById('durationTime');
+      const statusEl = document.getElementById('status');
+      const statusPill = document.getElementById('status-pill');
+      const targetAnchor = document.getElementById('markerTarget');
+      const modelWrapper = document.getElementById('modelWrapper');
+      const videoPlane = document.getElementById('videoPlane');
+
+      // 영상 파일 대체 로드 (AR_boiling.mp4 실패 시 boiling.mp4)
+      let triedVideoFallback = false;
+      video.addEventListener('error', () => {
+        if (!triedVideoFallback) {
+          triedVideoFallback = true;
+          video.src = './boiling.mp4';
+          video.load();
+        }
+      });
+
+      // 마커 인식 상태 전환
+      targetAnchor.addEventListener('targetFound', () => {
+        window.IS_MARKER_VISIBLE = true;
+        statusPill.classList.add('is-tracking');
+        statusEl.textContent = '포스터 인식됨 · 가마솥 & 영상 활성';
+        video.play().then(() => {
+          playBtn.textContent = '일시정지';
+        }).catch(() => {});
+      });
+
+      targetAnchor.addEventListener('targetLost', () => {
+        window.IS_MARKER_VISIBLE = false;
+        statusPill.classList.remove('is-tracking');
+        statusEl.textContent = '포스터 마커를 카메라에 비춰주세요';
+      });
+
+      // 조작 모드 전환
+      function setTargetMode(mode) {
+        window.AR_TARGET_MODE = mode;
+        modeModelBtn.classList.toggle('active', mode === 'model');
+        modeVideoBtn.classList.toggle('active', mode === 'video');
+      }
+
+      modeModelBtn.addEventListener('click', () => setTargetMode('model'));
+      modeVideoBtn.addEventListener('click', () => setTargetMode('video'));
+
+      // 위치·크기 초기화
+      resetBtn.addEventListener('click', () => {
+        modelWrapper.object3D.position.set(0, -0.32, 0.22);
+        modelWrapper.object3D.rotation.set(THREE.MathUtils.degToRad(90), 0, 0);
+        modelWrapper.object3D.scale.set(1, 1, 1);
+
+        videoPlane.object3D.position.set(0, 0.28, -0.15);
+        videoPlane.object3D.rotation.set(0, 0, 0);
+        videoPlane.object3D.scale.set(1, 1, 1);
+      });
+
+      // 영상 재생 / 일시정지
+      playBtn.addEventListener('click', () => {
+        if (video.paused) {
+          video.play();
+          playBtn.textContent = '일시정지';
+        } else {
+          video.pause();
+          playBtn.textContent = '재생';
+        }
+      });
+
+      // 소리 켜기 / 끄기
+      muteBtn.addEventListener('click', () => {
+        video.muted = !video.muted;
+        muteBtn.textContent = video.muted ? '소리 켜기' : '소리 끄기';
+        muteBtn.classList.toggle('active', !video.muted);
+      });
+
+      // 재생바 동기화
+      let isSeeking = false;
+
+      video.addEventListener('loadedmetadata', () => {
+        seekSlider.max = video.duration || 100;
+        durationTimeEl.textContent = formatTime(video.duration);
+      });
+
+      video.addEventListener('timeupdate', () => {
+        if (!isSeeking && isFinite(video.duration)) {
+          seekSlider.value = video.currentTime;
+          currentTimeEl.textContent = formatTime(video.currentTime);
+        }
+      });
+
+      seekSlider.addEventListener('pointerdown', () => { isSeeking = true; });
+      seekSlider.addEventListener('input', () => {
+        currentTimeEl.textContent = formatTime(Number(seekSlider.value));
+      });
+      seekSlider.addEventListener('change', () => {
+        if (isFinite(video.duration)) video.currentTime = Number(seekSlider.value);
+        isSeeking = false;
+      });
+      seekSlider.addEventListener('pointerup', () => {
+        if (isFinite(video.duration)) video.currentTime = Number(seekSlider.value);
+        isSeeking = false;
+      });
+
+      // 화면 전체 2D 물약 기포 오버레이 애니메이션
+      const bubbleCanvas = document.getElementById('bubble-canvas');
+      const bCtx = bubbleCanvas.getContext('2d');
+      const screenBubbles = [];
+      const screenPops = [];
+      const MAX_SCREEN_BUBBLES = 55;
+
+      function resizeBubbleCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        bubbleCanvas.width = Math.floor(window.innerWidth * dpr);
+        bubbleCanvas.height = Math.floor(window.innerHeight * dpr);
+        bCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeBubbleCanvas);
+      resizeBubbleCanvas();
+
+      function spawnScreenBubble(initial = false) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const spreadX = initial ? Math.random() * w : (w * 0.5 + (Math.random() - 0.5) * w * 0.78);
+        const startY = initial ? Math.random() * h : (h * (0.68 + Math.random() * 0.34));
+        const isViolet = Math.random() < 0.28;
+
+        return {
+          x: spreadX,
+          y: startY,
+          vx: (Math.random() - 0.5) * 34,
+          vy: -(38 + Math.random() * 68),
+          r: 4 + Math.random() * 14,
+          wobblePhase: Math.random() * Math.PI * 2,
+          wobbleSpeed: 2.0 + Math.random() * 2.5,
+          wobbleAmp: 12 + Math.random() * 24,
+          alpha: 0.36 + Math.random() * 0.44,
+          hue: isViolet ? '175, 150, 255' : '110, 219, 255',
+          popY: h * (0.06 + Math.random() * 0.48)
+        };
+      }
+
+      for (let i = 0; i < MAX_SCREEN_BUBBLES; i++) {
+        screenBubbles.push(spawnScreenBubble(true));
+      }
+
+      let lastTime = performance.now();
+      function animateScreenBubbles(now) {
+        const dt = Math.min((now - lastTime) * 0.001, 0.05);
+        lastTime = now;
+
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        bCtx.clearRect(0, 0, w, h);
+
+        if (window.IS_MARKER_VISIBLE) {
+          for (let i = 0; i < screenBubbles.length; i++) {
+            const b = screenBubbles[i];
+            b.y += b.vy * dt;
+            b.x += b.vx * dt;
+            b.wobblePhase += b.wobbleSpeed * dt;
+            b.r += 1.4 * dt;
+
+            const drawX = b.x + Math.sin(b.wobblePhase) * b.wobbleAmp;
+
+            if (b.y < b.popY || b.y < -30 || drawX < -40 || drawX > w + 40) {
+              if (b.y > 0 && drawX > 0 && drawX < w) {
+                screenPops.push({
+                  x: drawX,
+                  y: b.y,
+                  r: b.r * 0.85,
+                  maxR: b.r * 1.9,
+                  alpha: 0.65,
+                  hue: b.hue
+                });
+              }
+              screenBubbles[i] = spawnScreenBubble(false);
+              continue;
+            }
+
+            const grad = bCtx.createRadialGradient(
+              drawX - b.r * 0.3,
+              b.y - b.r * 0.3,
+              b.r * 0.1,
+              drawX,
+              b.y,
+              b.r
+            );
+            grad.addColorStop(0, `rgba(255, 255, 255, ${b.alpha * 0.55})`);
+            grad.addColorStop(0.45, `rgba(${b.hue}, ${b.alpha * 0.22})`);
+            grad.addColorStop(0.85, `rgba(${b.hue}, ${b.alpha * 0.55})`);
+            grad.addColorStop(1, `rgba(255, 255, 255, ${b.alpha * 0.85})`);
+
+            bCtx.beginPath();
+            bCtx.arc(drawX, b.y, b.r, 0, Math.PI * 2);
+            bCtx.fillStyle = grad;
+            bCtx.fill();
+
+            bCtx.beginPath();
+            bCtx.arc(drawX - b.r * 0.34, b.y - b.r * 0.34, Math.max(1.2, b.r * 0.22), 0, Math.PI * 2);
+            bCtx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, b.alpha + 0.3)})`;
+            bCtx.fill();
+          }
+
+          for (let i = screenPops.length - 1; i >= 0; i--) {
+            const p = screenPops[i];
+            p.r += 48 * dt;
+            p.alpha -= 2.4 * dt;
+            if (p.alpha <= 0 || p.r >= p.maxR) {
+              screenPops.splice(i, 1);
+              continue;
+            }
+            bCtx.beginPath();
+            bCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+            bCtx.strokeStyle = `rgba(${p.hue}, ${p.alpha})`;
+            bCtx.lineWidth = 1.4;
+            bCtx.stroke();
+          }
+        }
+
+        requestAnimationFrame(animateScreenBubbles);
+      }
+      requestAnimationFrame(animateScreenBubbles);
+    });
+  </script>
 </head>
 
 <body>
-
   <div id="portal-vignette"></div>
+  <canvas id="bubble-canvas"></canvas>
 
   <div id="top-hud">
     <div id="brand-header">
@@ -233,508 +960,83 @@
     </div>
     <div id="status-pill">
       <span id="status-dot"></span>
-      <div id="status">AR 준비 중...</div>
+      <div id="status">포스터 마커를 카메라에 비춰주세요</div>
     </div>
   </div>
 
-  <button id="startButton">카메라 시작</button>
-
-  <div id="controls">
-    <button id="soundButton">소리 켜기</button>
-    <button id="reset">초기화</button>
+  <div id="hud-controls">
+    <div class="control-row">
+      <button id="modeModelBtn" class="ar-btn active" type="button">모델 조작</button>
+      <button id="modeVideoBtn" class="ar-btn" type="button">영상 조작</button>
+      <button id="playToggleBtn" class="ar-btn" type="button">재생</button>
+      <button id="muteToggleBtn" class="ar-btn" type="button">소리 켜기</button>
+      <button id="resetBtn" class="ar-btn" type="button">초기화</button>
+    </div>
+    <div class="seek-row">
+      <span id="currentTime">0:00</span>
+      <input id="seekSlider" type="range" min="0" max="100" step="0.1" value="0" />
+      <span id="durationTime">0:00</span>
+    </div>
   </div>
 
-  <script type="module">
-
-    import * as THREE from "three";
-    import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-    import * as LocAR from "locar";
-
-    const status = document.getElementById("status");
-    const startButton = document.getElementById("startButton");
-    const soundButton = document.getElementById("soundButton");
-
-
-    // ▼▼▼ 이 오브젝트의 위치: GPS 측정 페이지에서 구한 평균 위도(lat), 경도(lng)를 넣으세요 ▼▼▼
-    const OBJECT_LAT = 36.8500589;
-    const OBJECT_LNG = 127.1509336;
-
-    // 설정 제일중요!!!!!!!
-    const cfg = {
-      modelFile: "./AR_boiling.glb",  // 모델 변경시 여기! (없으면 자동으로 boiling.glb 시도)
-      imageFile: "",                  // 이미지 사용 시 "./파일명.jpg" 입력 (현재 저장소에 없어 비워둠)
-      videoFile: "./AR_boiling.mp4",  // 영상 변경시 여기!!!
-
-      modelSize: 1.8,       // 모델의 가장 긴 변 길이(m)
-      eyeHeight: 1.4,       // 폰을 든 높이(m) 사람의 시선값
-      lift: -0.55,          // 화면 아래로 사라지지 않으면서 바닥에 놓이는 최적 높이 (-0.25와 -1.15의 중간)
-
-      panelWidth: 2.1,      // 영상 가로 길이(m)
-      panelGap: 0.12,       // 아래 오브젝트와 위 영상 사이 세로 간격(m)
-      panelOffset: 0,       // 0이면 오브젝트 정중앙 위에 영상 배치
-
-      loadRadius: 30,       // 이 거리(m) 안이면 glb/이미지 불러오기
-      unloadRadius: 50,     // 이 거리(m) 밖이면 제거 (깜빡임 방지 여유)
-      videoRadius: 15,      // 이 거리(m) 안의 가장 가까운 오브젝트 1개만 영상 재생
-
-      gpsMinAccuracy: 30,   // 오차가 이 값(m)보다 큰 GPS 값은 무시
-      gpsMinDistance: 2     // 거리(m) 미만 이동은 위치 갱신 안 함
-    };
-
-    let app = null;
-    let locar = null;
-    let objects = [];
-    const active = new Map();   // id -> 화면에 올라간 오브젝트 정보
-    let user = null;            // LocAR 가 채택한 위치
-    let rawAccuracy = null;     // 필터 전 GPS 오차 (화면 표시용)
-    let started = false;
-    let starting = false;
-
-    const gltfLoader = new GLTFLoader();
-    const textureLoader = new THREE.TextureLoader();
-
-    const videoState = { id: null, video: null, texture: null, plane: null };
-    let soundEnabled = false;
-
-    const camWorld = new THREE.Vector3();
-    const objWorld = new THREE.Vector3();
-
-
-    // 유틸
-    function num(v) {
-      if (v === null || v === undefined || v === "") return NaN;
-      return Number(v);
-    }
-
-    function distanceM(lat1, lng1, lat2, lng2) {
-      const R = 6371000, rad = Math.PI / 180;
-      const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
-      const a = Math.sin(dLat / 2) ** 2 +
-                Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
-      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    function disposeObject(root) {
-      root.traverse((child) => {
-        if (child.geometry) child.geometry.dispose();
-        if (child.material) {
-          const mats = Array.isArray(child.material) ? child.material : [child.material];
-          mats.forEach((m) => {
-            Object.keys(m).forEach((k) => {
-              if (m[k] && m[k].isTexture) m[k].dispose();
-            });
-            m.dispose();
-          });
-        }
-      });
-    }
-
-    // 상단 상태 표시
-    function renderStatus() {
-      const parts = [];
-
-      if (rawAccuracy === null) {
-        parts.push("GPS 찾는 중...");
-      } else {
-        parts.push("GPS 오차 " + rawAccuracy.toFixed(1) + "m" +
-                   (rawAccuracy > cfg.gpsMinAccuracy ? " (기준 초과)" : ""));
-      }
-
-      let nearest = null;
-      objects.forEach((o) => {
-        if (o.d !== undefined && (!nearest || o.d < nearest.d)) nearest = o;
-      });
-      if (nearest) parts.push("오브젝트 " + nearest.d.toFixed(1) + "m");
-
-      let missing = 0;
-      active.forEach((e) => {
-        if (e.fail.model || e.fail.image) missing++;
-      });
-      parts.push("표시 " + active.size + "/" + objects.length + (missing ? " 파일 없음" : ""));
-
-      status.textContent = parts.join(" · ");
-    }
-
-
-    // 영상
-    function clearVideo() {
-      if (videoState.video) {
-        videoState.video.pause();
-        videoState.video.removeAttribute("src");
-        videoState.video.load();
-      }
-      if (videoState.plane) {
-        if (videoState.plane.parent) videoState.plane.parent.remove(videoState.plane);
-        videoState.plane.geometry.dispose();
-        videoState.plane.material.dispose();
-      }
-      if (videoState.texture) videoState.texture.dispose();
-
-      const entry = active.get(videoState.id);
-      if (entry) entry.videoPlane = null;
-
-      videoState.id = null;
-      videoState.video = null;
-      videoState.texture = null;
-      videoState.plane = null;
-      soundButton.style.display = "none";
-    }
-
-    function updateSoundButton() {
-      soundButton.textContent = soundEnabled ? "소리 끄기" : "소리 켜기";
-      soundButton.classList.toggle("is-on", soundEnabled);
-    }
-
-    function startVideo(entry) {
-      if (videoState.id === entry.o.id) return;
-      clearVideo();
-
-      const video = document.createElement("video");
-      video.crossOrigin = "anonymous";
-      video.src = cfg.videoFile;
-      video.loop = true;
-      video.muted = !soundEnabled;   // 자동 재생을 위해 기본 음소거
-      video.playsInline = true;
-      video.preload = "auto";
-      video.setAttribute("playsinline", "");
-      video.setAttribute("webkit-playsinline", "");
-
-      videoState.id = entry.o.id;
-      videoState.video = video;
-
-      video.addEventListener("loadedmetadata", () => {
-        if (videoState.video !== video) return;
-        if (!video.videoWidth || !video.videoHeight) {
-          entry.fail.video = true;
-          clearVideo();
-          return;
-        }
-
-        const texture = new THREE.VideoTexture(video);
-        texture.colorSpace = THREE.SRGBColorSpace;
-
-        const w = cfg.panelWidth;
-        const h = w * video.videoHeight / video.videoWidth;
-
-        const plane = new THREE.Mesh(
-          new THREE.PlaneGeometry(w, h),
-          new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
-        );
-
-        entry.videoPlane = plane;
-        entry.videoH = h;
-        entry.panels.add(plane);
-        layoutPanels(entry);
-
-        videoState.texture = texture;
-        videoState.plane = plane;
-
-        soundButton.style.display = "block";
-        updateSoundButton();
-
-        video.play().catch((error) => {
-          console.log("영상 재생 오류:", error);
-        });
-      });
-
-      video.addEventListener("error", () => {
-        if (videoState.video !== video) return;
-        entry.fail.video = true;      // 영상 없음: 건너뜀
-        clearVideo();
-      });
-
-      video.load();
-    }
-
-    soundButton.addEventListener("click", async () => {
-      if (!videoState.video) return;
-      soundEnabled = !soundEnabled;
-      videoState.video.muted = !soundEnabled;
-      updateSoundButton();
-      try { await videoState.video.play(); } catch (e) { console.log("영상 재생 오류:", e); }
-    });
-
-    function updateVideoTarget() {
-      let best = null;
-      active.forEach((e) => {
-        if (e.o.d <= cfg.videoRadius && !e.fail.video && (!best || e.o.d < best.o.d)) best = e;
-      });
-
-      const cur = videoState.id !== null ? active.get(videoState.id) : null;
-
-      if (cur && cur.o.d <= cfg.videoRadius + 5 && !cur.fail.video) {
-        if (best && best !== cur && best.o.d < cur.o.d - 3) startVideo(best);
-        return;
-      }
-
-      if (best) startVideo(best);
-      else clearVideo();
-    }
-
-
-    // 오브젝트 위에 영상(및 이미지)이 겹치지 않도록 세로로 배치
-    function layoutPanels(e) {
-      const baseTop = e.hasModel ? e.modelTopY : (e.o.lift + e.o.modelSize * 0.7);
-      const x = e.hasModel ? cfg.panelOffset : 0;
-
-      if (e.videoPlane) {
-        e.videoPlane.position.set(x, baseTop + cfg.panelGap + e.videoH / 2, 0);
-      }
-      if (e.imagePlane) {
-        const aboveVideo = e.videoH ? e.videoH + cfg.panelGap : 0;
-        e.imagePlane.position.set(x, baseTop + cfg.panelGap + aboveVideo + e.imgH / 2, 0);
-      }
-    }
-
-    function mountModel(entry, o, gltf) {
-      if (entry.disposed) { disposeObject(gltf.scene); return; }
-
-      const model = gltf.scene;
-      model.updateMatrixWorld(true);
-
-      const box = new THREE.Box3();
-      model.traverse((child) => {
-        if (child.isMesh) {
-          box.expandByObject(child);
-        }
-      });
-      if (box.isEmpty()) {
-        box.setFromObject(model);
-      }
-
-      const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
-      box.getSize(size);
-      box.getCenter(center);
-
-      const maxDimension = Math.max(size.x, size.y, size.z);
-      if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
-        entry.fail.model = true;
-        renderStatus();
-        return;
-      }
-
-      const scale = o.modelSize / maxDimension;
-      model.position.set(-center.x, -box.min.y, -center.z);
-
-      const fit = new THREE.Group();
-      fit.scale.setScalar(scale);
-      fit.position.y = o.lift;
-      fit.add(model);
-      entry.content.add(fit);
-
-      entry.hasModel = true;
-      entry.modelTopY = o.lift + (size.y * scale);
-      layoutPanels(entry);
-      renderStatus();
-    }
-
-    function addEntry(o) {
-      const root = new THREE.Group();
-      const content = new THREE.Group();
-      content.position.y = -cfg.eyeHeight;
-      root.add(content);
-
-      const panels = new THREE.Group();
-      content.add(panels);
-
-      const entry = {
-        o, root, content, panels,
-        imagePlane: null, imgH: 0,
-        videoPlane: null, videoH: 0,
-        hasModel: false,
-        modelTopY: o.lift + o.modelSize * 0.7,
-        disposed: false,
-        fail: { model: false, image: false, video: false }
-      };
-
-
-      locar.add(root, o.lng, o.lat, 0);
-      active.set(o.id, entry);
-
-      // 3D 모델 로드 (AR_boiling.glb 실패 시 boiling.glb 자동 대체 시도)
-      gltfLoader.load(
-        cfg.modelFile,
-        (gltf) => mountModel(entry, o, gltf),
-        undefined,
-        () => {
-          if (cfg.modelFile !== "./boiling.glb") {
-            gltfLoader.load(
-              "./boiling.glb",
-              (gltf) => mountModel(entry, o, gltf),
-              undefined,
-              () => { entry.fail.model = true; renderStatus(); }
-            );
-          } else {
-            entry.fail.model = true;
-            renderStatus();
-          }
-        }
-      );
-
-      // 이미지 패널
-      if (cfg.imageFile) {
-        textureLoader.load(
-          cfg.imageFile,
-          (texture) => {
-            if (entry.disposed) { texture.dispose(); return; }
-
-            texture.colorSpace = THREE.SRGBColorSpace;
-            const w = cfg.panelWidth;
-            const h = w * texture.image.height / texture.image.width;
-
-            const plane = new THREE.Mesh(
-              new THREE.PlaneGeometry(w, h),
-              new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
-            );
-
-            entry.imagePlane = plane;
-            entry.imgH = h;
-            panels.add(plane);
-            layoutPanels(entry);
-          },
-          undefined,
-          () => { entry.fail.image = true; renderStatus(); }
-        );
-      }
-    }
-
-    function removeEntry(id) {
-      const e = active.get(id);
-      if (!e) return;
-
-      e.disposed = true;
-      if (videoState.id === id) clearVideo();
-
-      app.scene.remove(e.root);
-      disposeObject(e.root);
-      active.delete(id);
-    }
-
-    function refresh() {
-      if (!user) return;
-
-      objects.forEach((o) => {
-        o.d = distanceM(user.lat, user.lng, o.lat, o.lng);
-
-        if (active.has(o.id)) {
-          if (o.d > cfg.unloadRadius) removeEntry(o.id);
-        } else if (o.d <= cfg.loadRadius) {
-          addEntry(o);
-        }
-      });
-
-      updateVideoTarget();
-      renderStatus();
-    }
-
-
-    // 이 페이지의 오브젝트 1개 준비 (위치는 위쪽 OBJECT_LAT, OBJECT_LNG)
-    function setupObject() {
-      const lat = num(OBJECT_LAT), lng = num(OBJECT_LNG);
-      if (!isFinite(lat) || !isFinite(lng)) {
-        throw new Error("index.html 위쪽의 OBJECT_LAT, OBJECT_LNG 에 좌표를 넣어 주세요");
-      }
-
-      objects = [{
-        id: 1,
-        lat, lng,
-        lift: cfg.lift,
-        modelSize: cfg.modelSize
-      }];
-    }
-
-
-    // 카메라 + GPS 시작
-    async function startAR() {
-
-      if (started || starting) return;
-
-      starting = true;
-
-      status.textContent = "카메라 권한 확인 중...";
-      startButton.style.display = "none";
-
-      try {
-
-        if (!("geolocation" in navigator)) {
-          throw new Error("이 브라우저는 위치 기능을 지원하지 않습니다");
-        }
-
-        setupObject();
-
-        app = new LocAR.App({
-          cameraOptions: { hFov: 80, near: 0.1, far: 1000 },
-          gpsOptions: {
-            gpsMinAccuracy: cfg.gpsMinAccuracy,
-            gpsMinDistance: cfg.gpsMinDistance
-          },
-          deviceOrientationOptions: { enabled: true, enablePermissionDialog: true }
-        });
-
-        // 조명
-        app.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
-        const directionalLight = new THREE.DirectionalLight(0xffffff, 2);
-        directionalLight.position.set(1, 2, 3);
-        app.scene.add(directionalLight);
-
-        // 이미지/영상이 사용자 쪽을 바라보게 회전
-        app.scene.onBeforeRender = (renderer, scene, camera) => {
-          camera.getWorldPosition(camWorld);
-          active.forEach((e) => {
-            e.root.getWorldPosition(objWorld);
-            e.panels.rotation.y = Math.atan2(camWorld.x - objWorld.x, camWorld.z - objWorld.z);
-          });
-        };
-
-        locar = await app.start();
-
-        locar.on("gpsupdate", (ev) => {
-          const c = ev.position.coords;
-          user = { lat: c.latitude, lng: c.longitude, acc: c.accuracy };
-          refresh();
-        });
-
-        locar.on("gpserror", (e) => {
-          status.textContent = "위치 오류: " + (e.message || e.code);
-        });
-
-        await locar.startGps();
-
-        // 필터 전 GPS 오차 (LocAR 는 기준을 통과한 값만 알려주므로 따로 받음)
-        navigator.geolocation.watchPosition(
-          (pos) => { rawAccuracy = pos.coords.accuracy; renderStatus(); },
-          () => {},
-          { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
-        );
-
-        started = true;
-        starting = false;
-
-        renderStatus();
-
-      } catch (error) {
-
-        console.error("AR 시작 오류:", error);
-
-        starting = false;
-
-        status.textContent = (error && (error.message || error.code)) || "카메라를 시작할 수 없습니다";
-        startButton.style.display = "block";
-
-      }
-
-    }
-
-    startAR();
-
-    // 실패했을 때 다시 시작
-    startButton.addEventListener("click", () => location.reload());
-
-
-    // 초기화
-    document.getElementById("reset").addEventListener("click", () => location.reload());
-
-  </script>
+  <video
+    id="arVideo"
+    src="./AR_boiling.mp4"
+    loop
+    playsinline
+    webkit-playsinline
+    crossorigin="anonymous"
+    muted
+    preload="metadata"
+    style="display: none;"
+  ></video>
+
+  <a-scene
+    mindar-image="imageTargetSrc: ./targets.mind; autoStart: true; uiScanning: yes; uiLoading: yes;"
+    gltf-model="dracoDecoderPath: https://www.gstatic.com/draco/versioned/decoders/1.5.6/;"
+    color-space="sRGB"
+    renderer="colorManagement: true"
+    vr-mode-ui="enabled: false"
+    device-orientation-permission-ui="enabled: false"
+  >
+    <a-assets timeout="4000">
+      <a-asset-item id="arModel" src="./AR_boiling.glb"></a-asset-item>
+    </a-assets>
+
+    <a-light type="ambient" intensity="1.5"></a-light>
+    <a-light type="directional" position="1 2 3" intensity="1.5"></a-light>
+
+    <a-camera position="0 0 0" look-controls="enabled: false"></a-camera>
+
+    <a-entity id="markerTarget" mindar-image-target="targetIndex: 0">
+      <!-- 위쪽 영상 패널 -->
+      <a-video
+        id="videoPlane"
+        src="#arVideo"
+        position="0 0.28 -0.15"
+        width="0.95"
+        height="0.53"
+        scale="1 1 1"
+        independent-gesture="targetType: video; minScale: 0.25; maxScale: 3.5"
+      ></a-video>
+
+      <!-- 아래쪽 가마솥 모델 + 불꽃/연기/3D 물약 기포 -->
+      <a-entity
+        id="modelWrapper"
+        position="0 -0.32 0.22"
+        rotation="90 0 0"
+        scale="1 1 1"
+        independent-gesture="targetType: model; minScale: 0.25; maxScale: 4.0"
+      >
+        <a-entity
+          id="potEntity"
+          gltf-model="#arModel"
+          auto-fit-model="targetSize: 0.65; fallbackSrc: ./boiling.glb"
+          cauldron-fx
+          animation-mixer
+        ></a-entity>
+      </a-entity>
+    </a-entity>
+  </a-scene>
 </body>
 </html>
