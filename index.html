@@ -47,7 +47,6 @@
       touch-action: none;
     }
 
-    /* 여러 갈래 번개 줄기 + 위치별 섬광 캔버스 */
     #lightning-canvas {
       position: fixed;
       inset: 0;
@@ -57,7 +56,6 @@
       pointer-events: none;
     }
 
-    /* 상단 타이틀 & GPS 상태 HUD */
     #top-hud {
       position: fixed;
       top: max(16px, env(safe-area-inset-top));
@@ -120,12 +118,18 @@
       background: #4e6ba8;
       box-shadow: 0 0 8px #4e6ba8;
       flex-shrink: 0;
+      animation: pulseGlow 2s infinite ease-in-out;
       transition: background 0.3s ease, box-shadow 0.3s ease;
     }
 
     #status-pill.is-active #status-dot {
       background: var(--accent-ice);
       box-shadow: 0 0 12px var(--accent-ice);
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.82); }
     }
 
     #status {
@@ -135,7 +139,6 @@
       white-space: nowrap;
     }
 
-    /* 눈에 잘 띄는 화면 터치 유도 배너 */
     #touch-prompt {
       position: fixed;
       bottom: calc(max(18px, env(safe-area-inset-bottom)) + 132px);
@@ -195,7 +198,6 @@
       }
     }
 
-    /* 카메라 재시작 버튼 (오류 시 중앙 표출) */
     #startButton {
       display: none;
       position: fixed;
@@ -219,7 +221,6 @@
       cursor: pointer;
     }
 
-    /* 하단 컨트롤 바 */
     #hud-controls {
       position: fixed;
       bottom: max(18px, env(safe-area-inset-bottom));
@@ -323,7 +324,7 @@
     <span>화면을 터치하면 번개가 칩니다</span>
   </div>
 
-  <button id="startButton">카메라 시작</button>
+  <button id="startButton" onclick="location.reload()">다시 시도</button>
 
   <div id="hud-controls">
     <div class="control-row">
@@ -342,11 +343,42 @@
     </div>
   </div>
 
+  <!-- 모듈 로딩 지연/오류 감지 스크립트 -->
+  <script>
+    window.__AR_BOOTED = false;
+    window.addEventListener("error", function (e) {
+      var st = document.getElementById("status");
+      var btn = document.getElementById("startButton");
+      if (st && !window.__AR_BOOTED) {
+        st.textContent = "오류: " + (e.message || "스크립트 로드 실패");
+        if (btn) btn.style.display = "block";
+      }
+    });
+    setTimeout(function () {
+      if (!window.__AR_BOOTED) {
+        var st = document.getElementById("status");
+        if (st && st.textContent === "AR 준비 중...") {
+          st.textContent = "라이브러리 불러오는 중...";
+        }
+      }
+    }, 3000);
+    setTimeout(function () {
+      if (!window.__AR_BOOTED) {
+        var st = document.getElementById("status");
+        var btn = document.getElementById("startButton");
+        if (st) st.textContent = "로딩 지연 · Safari/Chrome에서 다시 열어주세요";
+        if (btn) btn.style.display = "block";
+      }
+    }, 10000);
+  </script>
+
   <script type="module">
 
     import * as THREE from "three";
     import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
     import * as LocAR from "locar";
+
+    window.__AR_BOOTED = true;
 
     const statusPill = document.getElementById("status-pill");
     const status = document.getElementById("status");
@@ -363,35 +395,32 @@
     const videoScaleSlider = document.getElementById("videoScaleSlider");
     const videoScaleVal = document.getElementById("videoScaleVal");
 
-
-    // ▼▼▼ 이 오브젝트의 위치: GPS 측정 페이지에서 구한 평균 위도(lat), 경도(lng)를 넣으세요 ▼▼▼
     const OBJECT_LAT = 36.8500589;
     const OBJECT_LNG = 127.1509336;
 
-    // 설정
     const cfg = {
       modelFile: "./AR_boiling.glb",
       videoFile: "./AR_boiling.mp4",
 
-      modelSize: 1.25,         // 포털 앞 가마솥 크기(m)
-      modelRotX: 0,            // X축 회전 보정(라디안)
-      modelRotY: -Math.PI / 2, // Right 뷰로 나오는 모델을 정면(Front)으로 강제 회전 (-90도, 반대면 Math.PI / 2)
-      modelRotZ: 0,            // Z축 회전 보정(라디안)
+      modelSize: 1.25,
+      modelRotX: 0,
+      modelRotY: -Math.PI / 2,
+      modelRotZ: 0,
 
-      eyeHeight: 1.4,          // 폰을 든 높이(m)
-      lift: -0.55,             // 바닥 기준 높이(m)
+      eyeHeight: 1.4,
+      lift: -0.55,
 
-      portalWidth: 2.15,       // 액체 포털 가로 폭(m)
-      portalHeight: 2.80,      // 액체 포털 세로 높이(m)
-      portalDepth: 1.25,       // 우물 깊이(m)
-      outerDarkness: 0.54,     // 포털 테두리 바깥 카메라 어두운 오퍼시티 (0~1)
+      portalWidth: 2.15,
+      portalHeight: 2.80,
+      portalDepth: 1.25,
+      outerDarkness: 0.54,
 
-      loadRadius: 30,          // 이 거리(m) 안이면 불러오기
-      unloadRadius: 50,        // 이 거리(m) 밖이면 제거
-      videoRadius: 20,         // 이 거리(m) 안이면 영상 재생
+      loadRadius: 30,
+      unloadRadius: 50,
+      videoRadius: 20,
 
-      gpsMinAccuracy: 30,      // 오차가 이 값(m)보다 큰 GPS 값은 무시
-      gpsMinDistance: 2        // 거리(m) 미만 이동은 위치 갱신 안 함
+      gpsMinAccuracy: 30,
+      gpsMinDistance: 2
     };
 
     let app = null;
@@ -406,7 +435,7 @@
     const gltfLoader = new GLTFLoader();
 
     const videoState = { id: null, video: null, texture: null, plane: null };
-    let isMutedByUser = false;  // 소리 나오는 것이 기본값
+    let isMutedByUser = false;
     let userPaused = false;
     let isSeeking = false;
     let videoScale = 1.0;
@@ -415,9 +444,7 @@
     const objWorld = new THREE.Vector3();
 
 
-    // =========================================================
-    // 1. 무서운 3단 연쇄 천둥 사운드 ("콰 - 과 - 광! 우르르르...")
-    // =========================================================
+    // 1. 3단 연쇄 천둥 사운드
     let audioCtx = null;
 
     function createDistortionCurve(amount = 35) {
@@ -441,7 +468,6 @@
         const now = audioCtx.currentTime;
         const sampleRate = audioCtx.sampleRate;
 
-        // 3.8초 길이의 다층 천둥 노이즈 버퍼 생성 (찢어지는 파열음 + 묵직한 브라운 노이즈)
         const totalDur = 3.8;
         const bufferSize = Math.floor(sampleRate * totalDur);
         const buffer = audioCtx.createBuffer(1, bufferSize, sampleRate);
@@ -451,12 +477,10 @@
         for (let i = 0; i < bufferSize; i++) {
           const white = Math.random() * 2 - 1;
           brown = (brown + 0.03 * white) / 1.03;
-          // 뾰족한 전기 방전 크랙 + 깊은 저음 굉음 혼합
           const crackle = Math.pow(Math.abs(white), 2.4) * Math.sign(white);
           data[i] = brown * 2.6 + crackle * 0.65;
         }
 
-        // 마스터 컴프레서 & 하늘 울림(딜레이 에코) 체인
         const masterGain = audioCtx.createGain();
         masterGain.gain.setValueAtTime(1.15, now);
 
@@ -484,7 +508,6 @@
         masterGain.connect(delay1);
         compressor.connect(audioCtx.destination);
 
-        // 3단 연쇄 낙뢰 ("콰! -> 과! -> 광!!")
         const strikes = [
           { offset: 0.00, peak: 0.85, decay: 0.48, startFreq: 1900, endFreq: 140, subStart: 78, subEnd: 32 },
           { offset: 0.16, peak: 0.95, decay: 0.65, startFreq: 2400, endFreq: 110, subStart: 68, subEnd: 26 },
@@ -499,7 +522,6 @@
         strikes.forEach((st) => {
           const t0 = now + st.offset;
 
-          // A. 공기를 찢는 천둥 폭발 노이즈
           const src = audioCtx.createBufferSource();
           src.buffer = buffer;
 
@@ -512,4 +534,964 @@
           const env = audioCtx.createGain();
           env.gain.setValueAtTime(0.001, t0);
           env.gain.linearRampToValueAtTime(st.peak, t0 + 0.015);
-          env.
+          env.gain.exponentialRampToValueAtTime(st.peak * 0.38, t0 + 0.18);
+          env.gain.exponentialRampToValueAtTime(0.001, t0 + st.decay);
+
+          src.connect(lp);
+          lp.connect(env);
+          env.connect(shaper);
+          src.start(t0, Math.random() * 0.4, st.decay + 0.1);
+
+          const osc = audioCtx.createOscillator();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(st.subStart, t0);
+          osc.frequency.exponentialRampToValueAtTime(st.subEnd, t0 + Math.min(st.decay, 1.4));
+
+          const subLp = audioCtx.createBiquadFilter();
+          subLp.type = "lowpass";
+          subLp.frequency.setValueAtTime(125, t0);
+
+          const subGain = audioCtx.createGain();
+          subGain.gain.setValueAtTime(0.001, t0);
+          subGain.gain.linearRampToValueAtTime(st.peak * 0.55, t0 + 0.02);
+          subGain.gain.exponentialRampToValueAtTime(0.001, t0 + Math.min(st.decay * 0.9, 1.6));
+
+          osc.connect(subLp);
+          subLp.connect(subGain);
+          subGain.connect(masterGain);
+          osc.start(t0);
+          osc.stop(t0 + Math.min(st.decay, 1.65));
+        });
+      } catch (e) {
+        console.warn("AudioContext error:", e);
+      }
+    }
+
+
+    // 2. 다중 번개 연출
+    function resizeLightningCanvas() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      lightningCanvas.width = Math.floor(window.innerWidth * dpr);
+      lightningCanvas.height = Math.floor(window.innerHeight * dpr);
+      lCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resizeLightningCanvas);
+    resizeLightningCanvas();
+
+    function buildLightningBolt(startX, startY, endX, endY, displace, depth = 0) {
+      const segments = [];
+      function subdivide(x1, y1, x2, y2, disp, iter) {
+        if (iter <= 0) {
+          segments.push({ x1, y1, x2, y2, depth });
+          return;
+        }
+        const midX = (x1 + x2) * 0.5 + (Math.random() - 0.5) * disp;
+        const midY = (y1 + y2) * 0.5 + (Math.random() - 0.5) * disp * 0.65;
+        subdivide(x1, y1, midX, midY, disp * 0.52, iter - 1);
+        subdivide(midX, midY, x2, y2, disp * 0.52, iter - 1);
+
+        if (depth < 2 && iter === 3 && Math.random() < 0.72) {
+          const branchAngle = (Math.random() - 0.5) * 1.35;
+          const len = Math.hypot(x2 - midX, y2 - midY) * (0.65 + Math.random() * 0.45);
+          const bx = midX + Math.sin(branchAngle) * len + (x2 - midX) * 0.45;
+          const by = midY + Math.cos(branchAngle) * len * 0.85;
+          segments.push(...buildLightningBolt(midX, midY, bx, by, disp * 0.45, depth + 1));
+        }
+      }
+      subdivide(startX, startY, endX, endY, displace, depth === 0 ? 5 : 3);
+      return segments;
+    }
+
+    let activeBolts = [];
+    let lightningRaf = null;
+
+    function renderLightningLoop() {
+      const now = performance.now();
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      lCtx.clearRect(0, 0, w, h);
+
+      let maxLightBoost = 0;
+
+      for (let i = activeBolts.length - 1; i >= 0; i--) {
+        const b = activeBolts[i];
+        const age = now - b.startTime;
+        if (age < 0) continue;
+        if (age > b.duration) {
+          activeBolts.splice(i, 1);
+          continue;
+        }
+
+        const progress = age / b.duration;
+        const flicker = Math.sin(progress * Math.PI * 5) > -0.2 ? 1.0 : 0.25;
+        const alpha = (1 - progress) * flicker;
+        maxLightBoost = Math.max(maxLightBoost, alpha);
+
+        const grad = lCtx.createRadialGradient(b.flashX, b.flashY, 10, b.flashX, b.flashY, Math.max(w, h) * 0.75);
+        grad.addColorStop(0, `rgba(240, 247, 255, ${alpha * 0.82})`);
+        grad.addColorStop(0.35, `rgba(145, 180, 255, ${alpha * 0.42})`);
+        grad.addColorStop(1, `rgba(12, 24, 58, ${alpha * 0.22})`);
+        lCtx.fillStyle = grad;
+        lCtx.fillRect(0, 0, w, h);
+
+        lCtx.save();
+        lCtx.lineCap = "round";
+        lCtx.lineJoin = "round";
+        lCtx.shadowColor = "rgba(135, 185, 255, 0.95)";
+        lCtx.shadowBlur = 22;
+
+        b.segments.forEach((seg) => {
+          lCtx.beginPath();
+          lCtx.moveTo(seg.x1, seg.y1);
+          lCtx.lineTo(seg.x2, seg.y2);
+          lCtx.lineWidth = seg.depth === 0 ? 3.2 : seg.depth === 1 ? 1.7 : 0.95;
+          lCtx.strokeStyle = seg.depth === 0
+            ? `rgba(255, 255, 255, ${alpha})`
+            : `rgba(195, 222, 255, ${alpha * 0.85})`;
+          lCtx.stroke();
+        });
+        lCtx.restore();
+      }
+
+      active.forEach((entry) => {
+        if (entry.portalLight) {
+          entry.portalLight.intensity = 2.2 + maxLightBoost * 14.0;
+        }
+      });
+
+      if (activeBolts.length > 0) {
+        lightningRaf = requestAnimationFrame(renderLightningLoop);
+      } else {
+        lightningRaf = null;
+      }
+    }
+
+    function triggerLightning() {
+      const now = performance.now();
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      const strikes = [
+        { delay: 0,   sx: w * (0.15 + Math.random() * 0.25), ex: w * (0.20 + Math.random() * 0.30), ey: h * 0.62, dur: 260 },
+        { delay: 90,  sx: w * (0.60 + Math.random() * 0.28), ex: w * (0.52 + Math.random() * 0.32), ey: h * 0.68, dur: 290 },
+        { delay: 190, sx: w * (0.30 + Math.random() * 0.40), ex: w * (0.25 + Math.random() * 0.50), ey: h * 0.76, dur: 360 },
+        { delay: 310, sx: w * (0.12 + Math.random() * 0.76), ex: w * (0.18 + Math.random() * 0.64), ey: h * 0.58, dur: 240 }
+      ];
+
+      strikes.forEach((st) => {
+        const segments = buildLightningBolt(st.sx, -10, st.ex, st.ey, w * 0.16, 0);
+        activeBolts.push({
+          startTime: now + st.delay,
+          duration: st.dur,
+          flashX: (st.sx + st.ex) * 0.5,
+          flashY: st.ey * 0.55,
+          segments
+        });
+      });
+
+      if (!lightningRaf) {
+        lightningRaf = requestAnimationFrame(renderLightningLoop);
+      }
+
+      playThunderSound();
+    }
+
+
+    // 3. 액체 웅덩이 포털 + 딥 네이비 테두리 + 바깥 어두운 레이어
+    function buildLiquidPortalGroup(holeWidth, holeHeight, depth, outerDarkness) {
+      const group = new THREE.Group();
+      const rx = holeWidth * 0.5;
+      const ry = holeHeight * 0.5;
+      const SEGMENTS = 96;
+
+      const getContourPoint = (theta, scale = 1.0) => {
+        const wave =
+          1.0 +
+          0.095 * Math.sin(theta * 3 + 0.4) +
+          0.06 * Math.cos(theta * 5 - 0.7) +
+          0.035 * Math.sin(theta * 8 + 1.1);
+        return {
+          x: Math.cos(theta) * rx * wave * scale,
+          y: Math.sin(theta) * ry * wave * scale
+        };
+      };
+
+      const outerW = 28.0;
+      const outerH = 28.0;
+      const maskShape = new THREE.Shape();
+      maskShape.moveTo(-outerW / 2, -outerH / 2);
+      maskShape.lineTo(outerW / 2, -outerH / 2);
+      maskShape.lineTo(outerW / 2, outerH / 2);
+      maskShape.lineTo(-outerW / 2, outerH / 2);
+      maskShape.closePath();
+
+      const holePath = new THREE.Path();
+      for (let i = 0; i <= SEGMENTS; i++) {
+        const theta = -(i / SEGMENTS) * Math.PI * 2;
+        const pt = getContourPoint(theta, 1.0);
+        if (i === 0) holePath.moveTo(pt.x, pt.y);
+        else holePath.lineTo(pt.x, pt.y);
+      }
+      holePath.closePath();
+      maskShape.holes.push(holePath);
+
+      const maskGeo = new THREE.ShapeGeometry(maskShape);
+
+      const depthMaskMat = new THREE.MeshBasicMaterial({
+        colorWrite: false,
+        depthWrite: true,
+        side: THREE.DoubleSide
+      });
+      const depthMaskMesh = new THREE.Mesh(maskGeo, depthMaskMat);
+      depthMaskMesh.position.z = 0.002;
+      depthMaskMesh.renderOrder = 1;
+      group.add(depthMaskMesh);
+
+      const outerDimMat = new THREE.MeshBasicMaterial({
+        color: 0x020308,
+        transparent: true,
+        opacity: outerDarkness,
+        depthWrite: false,
+        depthTest: true,
+        side: THREE.DoubleSide
+      });
+      const outerDimMesh = new THREE.Mesh(maskGeo, outerDimMat);
+      outerDimMesh.position.z = 0.003;
+      outerDimMesh.renderOrder = 5;
+      group.add(outerDimMesh);
+
+      const positions = [];
+      const colors = [];
+      const indices = [];
+
+      const frontColor = new THREE.Color(0x050b1f);
+      const backColor = new THREE.Color(0x010206);
+
+      for (let i = 0; i <= SEGMENTS; i++) {
+        const theta = (i / SEGMENTS) * Math.PI * 2;
+        const pFront = getContourPoint(theta, 1.0);
+        const pBack = getContourPoint(theta, 1.26);
+
+        positions.push(pFront.x, pFront.y, 0.001);
+        colors.push(frontColor.r, frontColor.g, frontColor.b);
+
+        positions.push(pBack.x, pBack.y, -depth);
+        colors.push(backColor.r, backColor.g, backColor.b);
+      }
+
+      for (let i = 0; i < SEGMENTS; i++) {
+        const a = i * 2;
+        const b = a + 1;
+        const c = a + 2;
+        const d = a + 3;
+        indices.push(a, b, c);
+        indices.push(b, d, c);
+      }
+
+      const wallGeo = new THREE.BufferGeometry();
+      wallGeo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+      wallGeo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+      wallGeo.setIndex(indices);
+      wallGeo.computeVertexNormals();
+
+      const wallMat = new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.35,
+        metalness: 0.4,
+        side: THREE.DoubleSide
+      });
+      const wallMesh = new THREE.Mesh(wallGeo, wallMat);
+      wallMesh.renderOrder = 3;
+      group.add(wallMesh);
+
+      const createRimBand = (outerScale, innerScale, hexColor, opacity, zOffset, order) => {
+        const shape = new THREE.Shape();
+        for (let i = 0; i <= SEGMENTS; i++) {
+          const theta = (i / SEGMENTS) * Math.PI * 2;
+          const pt = getContourPoint(theta, outerScale);
+          if (i === 0) shape.moveTo(pt.x, pt.y);
+          else shape.lineTo(pt.x, pt.y);
+        }
+        shape.closePath();
+
+        const hole = new THREE.Path();
+        for (let i = 0; i <= SEGMENTS; i++) {
+          const theta = -(i / SEGMENTS) * Math.PI * 2;
+          const pt = getContourPoint(theta, innerScale);
+          if (i === 0) hole.moveTo(pt.x, pt.y);
+          else hole.lineTo(pt.x, pt.y);
+        }
+        hole.closePath();
+        shape.holes.push(hole);
+
+        const geo = new THREE.ShapeGeometry(shape);
+        const mat = new THREE.MeshBasicMaterial({
+          color: hexColor,
+          transparent: true,
+          opacity: opacity,
+          depthWrite: false,
+          side: THREE.DoubleSide
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.z = zOffset;
+        mesh.renderOrder = order;
+        group.add(mesh);
+      };
+
+      createRimBand(1.038, 0.992, 0x040a1c, 0.96, 0.004, 6);
+      createRimBand(0.995, 0.966, 0x081333, 0.86, 0.0045, 7);
+      createRimBand(0.968, 0.89, 0x02040a, 0.45, -0.22, 8);
+
+      return group;
+    }
+
+
+    // 유틸
+    function num(v) {
+      if (v === null || v === undefined || v === "") return NaN;
+      return Number(v);
+    }
+
+    function formatTime(sec) {
+      if (!isFinite(sec) || sec < 0) return "0:00";
+      const m = Math.floor(sec / 60);
+      const s = Math.floor(sec % 60);
+      return `${m}:${String(s).padStart(2, "0")}`;
+    }
+
+    function distanceM(lat1, lng1, lat2, lng2) {
+      const R = 6371000, rad = Math.PI / 180;
+      const dLat = (lat2 - lat1) * rad, dLng = (lng2 - lng1) * rad;
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(dLng / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function disposeObject(root) {
+      root.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) {
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          mats.forEach((m) => {
+            Object.keys(m).forEach((k) => {
+              if (m[k] && m[k].isTexture) m[k].dispose();
+            });
+            m.dispose();
+          });
+        }
+      });
+    }
+
+    function renderStatus() {
+      let nearest = null;
+      objects.forEach((o) => {
+        if (o.d !== undefined && (!nearest || o.d < nearest.d)) nearest = o;
+      });
+
+      if (active.size > 0) {
+        statusPill.classList.add("is-active");
+        touchPrompt.classList.add("is-visible");
+        const distText = nearest ? `오브젝트 거리 ${nearest.d.toFixed(1)}m` : "포털 활성화됨";
+        status.textContent = distText;
+        return;
+      }
+
+      statusPill.classList.remove("is-active");
+      touchPrompt.classList.remove("is-visible");
+      const parts = [];
+      if (rawAccuracy === null) {
+        parts.push("GPS 찾는 중...");
+      } else {
+        parts.push("GPS 오차 " + rawAccuracy.toFixed(1) + "m" +
+                   (rawAccuracy > cfg.gpsMinAccuracy ? " (기준 초과)" : ""));
+      }
+      if (nearest) parts.push("오브젝트 " + nearest.d.toFixed(1) + "m");
+      parts.push("표시 " + active.size + "/" + objects.length);
+      status.textContent = parts.join(" · ");
+    }
+
+
+    // 4. 포털 내부 영상 재생
+    function syncMuteUI() {
+      if (!videoState.video) {
+        muteBtn.textContent = isMutedByUser ? "소리 켜기" : "음소거";
+        muteBtn.classList.toggle("active", !isMutedByUser);
+        return;
+      }
+      muteBtn.textContent = videoState.video.muted ? "소리 켜기" : "음소거";
+      muteBtn.classList.toggle("active", !videoState.video.muted);
+    }
+
+    async function playVideoWithDefaultSound(video) {
+      if (!video || userPaused) return;
+      video.muted = isMutedByUser;
+      syncMuteUI();
+      try {
+        await video.play();
+        playBtn.textContent = "일시정지";
+      } catch (err) {
+        video.muted = true;
+        try {
+          await video.play();
+          playBtn.textContent = "일시정지";
+        } catch (e) {}
+        if (!isMutedByUser) {
+          muteBtn.textContent = "음소거";
+          muteBtn.classList.add("active");
+        }
+      }
+    }
+
+    const unlockSoundOnFirstGesture = () => {
+      if (videoState.video && !isMutedByUser && videoState.video.muted) {
+        videoState.video.muted = false;
+        syncMuteUI();
+        if (!userPaused && videoState.video.paused) {
+          videoState.video.play().catch(() => {});
+        }
+      }
+      if (audioCtx && audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+    };
+    window.addEventListener("touchstart", unlockSoundOnFirstGesture, { passive: true });
+    window.addEventListener("click", unlockSoundOnFirstGesture, { passive: true });
+
+    function clearVideo() {
+      if (videoState.video) {
+        videoState.video.pause();
+        videoState.video.removeAttribute("src");
+        videoState.video.load();
+      }
+      if (videoState.plane) {
+        if (videoState.plane.parent) videoState.plane.parent.remove(videoState.plane);
+        videoState.plane.geometry.dispose();
+        videoState.plane.material.dispose();
+      }
+      if (videoState.texture) videoState.texture.dispose();
+
+      const entry = active.get(videoState.id);
+      if (entry) entry.videoPlane = null;
+
+      videoState.id = null;
+      videoState.video = null;
+      videoState.texture = null;
+      videoState.plane = null;
+    }
+
+    function startVideo(entry) {
+      if (videoState.id === entry.o.id) return;
+      clearVideo();
+
+      const video = document.createElement("video");
+      video.crossOrigin = "anonymous";
+      video.src = cfg.videoFile;
+      video.loop = true;
+      video.muted = isMutedByUser;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.setAttribute("playsinline", "");
+      video.setAttribute("webkit-playsinline", "");
+
+      videoState.id = entry.o.id;
+      videoState.video = video;
+
+      let triedFallback = false;
+
+      video.addEventListener("loadedmetadata", () => {
+        if (videoState.video !== video) return;
+        if (!video.videoWidth || !video.videoHeight) {
+          entry.fail.video = true;
+          clearVideo();
+          return;
+        }
+
+        if (isFinite(video.duration) && video.duration > 0) {
+          seekSlider.max = video.duration;
+          durationTimeEl.textContent = formatTime(video.duration);
+        }
+
+        const texture = new THREE.VideoTexture(video);
+        texture.colorSpace = THREE.SRGBColorSpace;
+
+        const aspect = video.videoWidth / video.videoHeight;
+        const minCoverW = 3.85;
+        const minCoverH = 5.05;
+        let w = minCoverW;
+        let h = w / aspect;
+        if (h < minCoverH) {
+          h = minCoverH;
+          w = h * aspect;
+        }
+
+        const plane = new THREE.Mesh(
+          new THREE.PlaneGeometry(w, h),
+          new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide })
+        );
+        plane.position.set(0, entry.portalCenterY, -0.85);
+        plane.scale.set(videoScale, videoScale, videoScale);
+        plane.renderOrder = 4;
+
+        entry.videoPlane = plane;
+        entry.panels.add(plane);
+
+        videoState.texture = texture;
+        videoState.plane = plane;
+
+        playVideoWithDefaultSound(video);
+      });
+
+      video.addEventListener("timeupdate", () => {
+        if (videoState.video !== video) return;
+        if (!isSeeking && isFinite(video.duration)) {
+          seekSlider.value = video.currentTime;
+          currentTimeEl.textContent = formatTime(video.currentTime);
+        }
+      });
+
+      video.addEventListener("error", () => {
+        if (videoState.video !== video) return;
+        if (!triedFallback && cfg.videoFile !== "./boiling.mp4") {
+          triedFallback = true;
+          video.src = "./boiling.mp4";
+          video.load();
+          return;
+        }
+        entry.fail.video = true;
+        clearVideo();
+      });
+
+      video.load();
+    }
+
+    function updateVideoTarget() {
+      let best = null;
+      active.forEach((e) => {
+        if (e.o.d <= cfg.videoRadius && !e.fail.video && (!best || e.o.d < best.o.d)) best = e;
+      });
+
+      const cur = videoState.id !== null ? active.get(videoState.id) : null;
+
+      if (cur && cur.o.d <= cfg.videoRadius + 5 && !cur.fail.video) {
+        if (best && best !== cur && best.o.d < cur.o.d - 3) startVideo(best);
+        return;
+      }
+
+      if (best) startVideo(best);
+      else clearVideo();
+    }
+
+    playBtn.addEventListener("click", () => {
+      const video = videoState.video;
+      if (!video) return;
+      if (video.paused) {
+        userPaused = false;
+        playVideoWithDefaultSound(video);
+      } else {
+        userPaused = true;
+        video.pause();
+        playBtn.textContent = "재생";
+      }
+    });
+
+    muteBtn.addEventListener("click", () => {
+      isMutedByUser = !isMutedByUser;
+      if (videoState.video) {
+        videoState.video.muted = isMutedByUser;
+        if (!isMutedByUser && !userPaused && videoState.video.paused) {
+          videoState.video.play().catch(() => {});
+        }
+      }
+      syncMuteUI();
+    });
+
+    seekSlider.addEventListener("pointerdown", () => { isSeeking = true; });
+    seekSlider.addEventListener("input", () => {
+      currentTimeEl.textContent = formatTime(Number(seekSlider.value));
+    });
+    seekSlider.addEventListener("change", () => {
+      if (videoState.video && isFinite(videoState.video.duration)) {
+        videoState.video.currentTime = Number(seekSlider.value);
+      }
+      isSeeking = false;
+    });
+    seekSlider.addEventListener("pointerup", () => {
+      if (videoState.video && isFinite(videoState.video.duration)) {
+        videoState.video.currentTime = Number(seekSlider.value);
+      }
+      isSeeking = false;
+    });
+
+    videoScaleSlider.addEventListener("input", () => {
+      videoScale = Number(videoScaleSlider.value);
+      videoScaleVal.textContent = `${videoScale.toFixed(1)}x`;
+      if (videoState.plane) {
+        videoState.plane.scale.set(videoScale, videoScale, videoScale);
+      }
+    });
+
+
+    // 5. 오브젝트 등록 및 정면 뷰 강제 회전 + 최상단 레이어 배치
+    function mountModel(entry, o, gltf) {
+      if (entry.disposed) { disposeObject(gltf.scene); return; }
+
+      const model = gltf.scene;
+
+      model.rotation.set(cfg.modelRotX, cfg.modelRotY, cfg.modelRotZ);
+      model.updateMatrixWorld(true);
+
+      const box = new THREE.Box3();
+      model.traverse((child) => {
+        if (child.isMesh) {
+          child.renderOrder = 50;
+          box.expandByObject(child);
+
+          if (child.material) {
+            const mats = Array.isArray(child.material) ? child.material : [child.material];
+            mats.forEach((mat) => {
+              mat.side = THREE.DoubleSide;
+              mat.depthTest = true;
+              mat.depthWrite = true;
+              if (typeof mat.metalness === "number") mat.metalness = 0.35;
+              if (typeof mat.roughness === "number") mat.roughness = 0.35;
+              if (mat.color && mat.color.r < 0.12 && mat.color.g < 0.12 && mat.color.b < 0.12) {
+                mat.color.setHex(0x222636);
+              }
+              mat.needsUpdate = true;
+            });
+          }
+        }
+      });
+      if (box.isEmpty()) {
+        box.setFromObject(model);
+      }
+
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const maxDimension = Math.max(size.x, size.y, size.z);
+      if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
+        entry.fail.model = true;
+        renderStatus();
+        return;
+      }
+
+      const scale = o.modelSize / maxDimension;
+      model.position.set(-center.x, -center.y, -center.z);
+
+      const potRotator = new THREE.Group();
+      potRotator.add(model);
+
+      const modelWrapper = new THREE.Group();
+      modelWrapper.scale.setScalar(scale);
+      modelWrapper.position.set(0, o.lift + (size.y * scale) * 0.5, 0.55);
+      modelWrapper.add(potRotator);
+
+      entry.panels.add(modelWrapper);
+      entry.modelWrapper = modelWrapper;
+      entry.potRotator = potRotator;
+      entry.baseScale = scale;
+      entry.hasModel = true;
+
+      renderStatus();
+    }
+
+    function addEntry(o) {
+      const root = new THREE.Group();
+      const content = new THREE.Group();
+      content.position.y = -cfg.eyeHeight;
+      root.add(content);
+
+      const panels = new THREE.Group();
+      content.add(panels);
+
+      const portalCenterY = o.lift + cfg.portalHeight * 0.46;
+
+      const portalGroup = buildLiquidPortalGroup(
+        cfg.portalWidth,
+        cfg.portalHeight,
+        cfg.portalDepth,
+        cfg.outerDarkness
+      );
+      portalGroup.position.set(0, portalCenterY, 0);
+      panels.add(portalGroup);
+
+      const portalLight = new THREE.PointLight(0xb8ccff, 2.2, 6.5, 1.5);
+      portalLight.position.set(0, portalCenterY + 0.15, -0.35);
+      panels.add(portalLight);
+
+      const entry = {
+        o, root, content, panels,
+        portalGroup,
+        portalLight,
+        portalCenterY,
+        modelWrapper: null,
+        potRotator: null,
+        baseScale: 1,
+        videoPlane: null,
+        hasModel: false,
+        disposed: false,
+        fail: { model: false, video: false }
+      };
+
+      locar.add(root, o.lng, o.lat, 0);
+      active.set(o.id, entry);
+
+      gltfLoader.load(
+        cfg.modelFile,
+        (gltf) => mountModel(entry, o, gltf),
+        undefined,
+        () => {
+          if (cfg.modelFile !== "./boiling.glb") {
+            gltfLoader.load(
+              "./boiling.glb",
+              (gltf) => mountModel(entry, o, gltf),
+              undefined,
+              () => { entry.fail.model = true; renderStatus(); }
+            );
+          } else {
+            entry.fail.model = true;
+            renderStatus();
+          }
+        }
+      );
+
+      renderStatus();
+    }
+
+    function removeEntry(id) {
+      const e = active.get(id);
+      if (!e) return;
+
+      e.disposed = true;
+      if (videoState.id === id) clearVideo();
+
+      app.scene.remove(e.root);
+      disposeObject(e.root);
+      active.delete(id);
+      renderStatus();
+    }
+
+    function refresh() {
+      if (!user) return;
+
+      objects.forEach((o) => {
+        o.d = distanceM(user.lat, user.lng, o.lat, o.lng);
+
+        if (active.has(o.id)) {
+          if (o.d > cfg.unloadRadius) removeEntry(o.id);
+        } else if (o.d <= cfg.loadRadius) {
+          addEntry(o);
+        }
+      });
+
+      updateVideoTarget();
+      renderStatus();
+    }
+
+
+    // 6. 터치 제스처
+    let isDragging = false;
+    let isPinching = false;
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+    let prevX = 0;
+    let prevY = 0;
+    let prevMidX = 0;
+    let prevMidY = 0;
+    let startDist = 0;
+    let startScaleFactor = 1;
+
+    const worldAxisX = new THREE.Vector3(1, 0, 0);
+    const worldAxisY = new THREE.Vector3(0, 1, 0);
+
+    function getTouchDist(t1, t2) {
+      return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+    }
+
+    function getPrimaryEntry() {
+      for (const entry of active.values()) {
+        return entry;
+      }
+      return null;
+    }
+
+    window.addEventListener("touchstart", (e) => {
+      if (e.target && e.target.closest && e.target.closest("#hud-controls, #startButton")) return;
+
+      if (e.touches.length === 1) {
+        isDragging = true;
+        isPinching = false;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+        touchStartTime = Date.now();
+        prevX = touchStartX;
+        prevY = touchStartY;
+      } else if (e.touches.length === 2) {
+        isDragging = false;
+        isPinching = true;
+        startDist = getTouchDist(e.touches[0], e.touches[1]);
+        const entry = getPrimaryEntry();
+        if (entry && entry.modelWrapper) {
+          startScaleFactor = entry.modelWrapper.scale.x / entry.baseScale;
+        }
+        prevMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        prevMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+      }
+    }, { passive: false });
+
+    window.addEventListener("touchmove", (e) => {
+      if (!isDragging && !isPinching) return;
+      const entry = getPrimaryEntry();
+
+      if (e.touches.length === 1 && isDragging) {
+        e.preventDefault();
+        const dx = e.touches[0].clientX - prevX;
+        const dy = e.touches[0].clientY - prevY;
+        if (entry && entry.potRotator) {
+          entry.potRotator.rotateOnWorldAxis(worldAxisY, dx * 0.012);
+          entry.potRotator.rotateOnWorldAxis(worldAxisX, dy * 0.012);
+        }
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+      } else if (e.touches.length === 2 && isPinching) {
+        e.preventDefault();
+        const dist = getTouchDist(e.touches[0], e.touches[1]);
+        if (entry && entry.modelWrapper && startDist > 0) {
+          const factor = dist / startDist;
+          const nextMult = Math.min(3.5, Math.max(0.3, startScaleFactor * factor));
+          entry.modelWrapper.scale.setScalar(entry.baseScale * nextMult);
+        }
+        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+        if (entry && entry.modelWrapper) {
+          entry.modelWrapper.position.x += (midX - prevMidX) * 0.004;
+          entry.modelWrapper.position.y -= (midY - prevMidY) * 0.004;
+        }
+        prevMidX = midX;
+        prevMidY = midY;
+      }
+    }, { passive: false });
+
+    window.addEventListener("touchend", (e) => {
+      if (e.touches.length === 0) {
+        if (isDragging) {
+          const moveDist = Math.hypot(prevX - touchStartX, prevY - touchStartY);
+          const elapsed = Date.now() - touchStartTime;
+          if (moveDist < 12 && elapsed < 350) {
+            triggerLightning();
+          }
+        }
+        isDragging = false;
+        isPinching = false;
+      } else if (e.touches.length === 1) {
+        isPinching = false;
+        isDragging = true;
+        prevX = e.touches[0].clientX;
+        prevY = e.touches[0].clientY;
+      }
+    });
+
+    window.addEventListener("click", (e) => {
+      if (e.target && e.target.closest && e.target.closest("#hud-controls, #startButton")) return;
+      if (!("ontouchstart" in window)) {
+        triggerLightning();
+      }
+    });
+
+
+    // 7. 오브젝트 초기화 및 카메라 + GPS 시작
+    function setupObject() {
+      const lat = num(OBJECT_LAT), lng = num(OBJECT_LNG);
+      if (!isFinite(lat) || !isFinite(lng)) {
+        throw new Error("index.html 위쪽의 OBJECT_LAT, OBJECT_LNG 에 좌표를 넣어 주세요");
+      }
+
+      objects = [{
+        id: 1,
+        lat, lng,
+        lift: cfg.lift,
+        modelSize: cfg.modelSize
+      }];
+    }
+
+    async function startAR() {
+      if (started || starting) return;
+
+      starting = true;
+      status.textContent = "카메라 권한 확인 중...";
+      startButton.style.display = "none";
+
+      try {
+        if (!("geolocation" in navigator)) {
+          throw new Error("이 브라우저는 위치 기능을 지원하지 않습니다");
+        }
+
+        setupObject();
+
+        app = new LocAR.App({
+          cameraOptions: { hFov: 80, near: 0.1, far: 1000 },
+          gpsOptions: {
+            gpsMinAccuracy: cfg.gpsMinAccuracy,
+            gpsMinDistance: cfg.gpsMinDistance
+          },
+          deviceOrientationOptions: { enabled: true, enablePermissionDialog: true }
+        });
+
+        if (app.renderer) {
+          app.renderer.sortObjects = true;
+        }
+
+        app.scene.add(new THREE.HemisphereLight(0xd8ecff, 0x162244, 1.4));
+        const directionalLight = new THREE.DirectionalLight(0xd8ecff, 1.6);
+        directionalLight.position.set(1, 2, 3);
+        app.scene.add(directionalLight);
+
+        app.scene.onBeforeRender = (renderer, scene, camera) => {
+          camera.getWorldPosition(camWorld);
+          active.forEach((e) => {
+            e.root.getWorldPosition(objWorld);
+            e.panels.rotation.y = Math.atan2(camWorld.x - objWorld.x, camWorld.z - objWorld.z);
+          });
+        };
+
+        locar = await app.start();
+
+        locar.on("gpsupdate", (ev) => {
+          const c = ev.position.coords;
+          user = { lat: c.latitude, lng: c.longitude, acc: c.accuracy };
+          refresh();
+        });
+
+        locar.on("gpserror", (e) => {
+          status.textContent = "위치 오류: " + (e.message || e.code);
+        });
+
+        await locar.startGps();
+
+        navigator.geolocation.watchPosition(
+          (pos) => { rawAccuracy = pos.coords.accuracy; renderStatus(); },
+          () => {},
+          { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 }
+        );
+
+        started = true;
+        starting = false;
+        renderStatus();
+
+      } catch (error) {
+        console.error("AR 시작 오류:", error);
+        starting = false;
+        status.textContent = (error && (error.message || error.code)) || "카메라를 시작할 수 없습니다";
+        startButton.style.display = "block";
+      }
+    }
+
+    startAR();
+
+  </script>
+</body>
+</html>
